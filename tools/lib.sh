@@ -1,0 +1,5 @@
+#!/bin/bash
+# lib.sh pc|arm: compiles build/lib/*.c -> build/<target>/lib/*.o
+cd "$(dirname "$(readlink -f "$0")")/.."; N=~/Android/Sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin; mkdir -p build/$1/lib; W="-w -Wno-implicit-function-declaration -Wno-int-conversion -std=gnu99 -ffreestanding -fno-builtin -fno-strict-aliasing -fwrapv -nostdinc -Isrc"
+if [ $1 = pc ]; then C="$N/i686-linux-android21-clang $W -O1 -g -fno-pic -mno-sse"; else C="$N/clang $W --target=armv6-none-eabi -mcpu=arm1136jf-s -marm -mfloat-abi=soft -mno-unaligned-access -fomit-frame-pointer -fno-vectorize -fno-slp-vectorize -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-addrsig -fno-ident -DPHONE -O2"; fi
+export C N T=$1; one() { o=build/$T/lib/$(basename $1 .c).o; [ $o -nt $1 ] && [ $o -nt src/gte.h ] && return; $C -c $1 -o $o && { [ $T = pc ] || $N/llvm-objcopy -R .ARM.exidx -R .rel.ARM.exidx -R .ARM.attributes $o; } && { [ $T = pc ] || python3 -I tools/armfix.py $o; }; }; export -f one; ls build/lib/*.c | xargs -P4 -I{} bash -c 'one {}' 2>&1 | grep -E 'error|rror:' | head -${E:-30}; ls build/$1/lib/*.o | wc -l

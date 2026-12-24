@@ -1,0 +1,22 @@
+# names of the screens that the engine or a map asks for
+GameState_KonamiLogo_Update
+GameState_KcetLogo_Update
+GameState_AutoLoadSavegame_Update
+GameState_LoadSavegameScreen_Update
+GameState_MovieIntroFadeIn_Update
+GameState_MovieIntro_Update
+GameState_MovieIntroAlternate_Update
+GameState_MovieOpening_Update
+GameState_ExitMovie_Update
+GameState_DebugMoviePlayer_Update
+GameState_Options_Update
+GameState_Credits_Update
+open_main
+g_Credits_Colors
+g_Credits_Colors3d
+g_Credits_Widths
+func_801E2E28
+func_801E2ED8
+func_801E2FC0
+func_801E386C
+func_801E3970
