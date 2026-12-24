@@ -92,6 +92,4 @@ A file `prof.on` in `Data\silenthill` switches a profiler on: it writes `prof.bi
 ## License
 GPL-3.0, as silent-hill-decomp (`LICENSE`). Parts from other projects: `THIRD_PARTY_NOTICES.md`.
 
-This port was written with the help of AI. It is not connected with or endorsed by the silent-hill-decomp project; please do not report problems of this port there.
-
 Silent Hill belongs to Konami. This is an unofficial fan project without any game files, not connected with Konami.
