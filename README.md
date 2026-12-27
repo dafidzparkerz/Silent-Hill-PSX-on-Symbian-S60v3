@@ -9,7 +9,7 @@ There are two builds from the same source:
 | `SilentHill_S60v3.sisx` | Nokia E72 and other S60 3rd Edition phones | 320x240 |
 | `SilentHill_E6_640x480.sisx` | Nokia E6 (Symbian^3) | 320x240 picture, enlarged to the full 640x480 screen by the graphics chip; touch launcher |
 
-**No game data is included**, and no ready-made .sisx. You need your own disc image: US version 1.1 (SLUS-00707), 2352 byte sectors (`.bin` of a `.bin`/`.cue` pair), which can be packed to less than half its size.
+**No game data is included**, and no ready-made .sisx. You need your own disc image: US version 1.0 (SLUS-00707), 2352 byte sectors (`.bin` of a `.bin`/`.cue` pair), which can be packed to less than half its size.
 
 ## Features
 - Software renderer in whole-number and ARM assembler code: no graphics chip or float unit needed on the E72
@@ -29,11 +29,11 @@ The build before it, which read the `.bin`, runs stably on a Nokia E72: 27 to 30
 The E6 build has only been tested in the emulator. The endings have not been tested.
 
 ## Pack your disc
-`python3 tools/cdz/pack.py "Silent Hill (v1.1).bin" SilentHill.cdz`
+`python3 tools/cdz/pack.py "Silent Hill (v1.0).bin" SilentHill.cdz`
 
 This needs Python 3 and gcc on Linux and takes less than a minute on a PC. The `.cdz` is lossless. To compare every sector with your `.bin`:
 
-`gcc -O2 -w -o cdz tools/cdz/cdz.c src/cdz.c && ./cdz test SilentHill.cdz "Silent Hill (v1.1).bin"`
+`gcc -O2 -w -o cdz tools/cdz/cdz.c src/cdz.c && ./cdz test SilentHill.cdz "Silent Hill (v1.0).bin"`
 
 Packing is optional: the `.bin` works as well. A `.cdz` holds the whole game, so do not share it.
 
