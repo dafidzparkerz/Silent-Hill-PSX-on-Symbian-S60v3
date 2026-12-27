@@ -1,0 +1,8 @@
+#!/bin/bash
+# cdzcmp.sh name=script ...: every script on the .bin and on the .cdz with build/shpc, and with OLDP (another build of it) on the .bin, at the same time: pictures and sound must be equal, for the first two also the memory (SHOTSUM: the parts of a save state at every shot). LATE=n: the .cdz's background reads are ready only at the n-th question
+cd "$(dirname "$(readlink -f "$0")")/.."; Z=$(readlink -f ${CDZ:-../dist/SilentHill.cdz}); export Z OUT=build/run/cdz SHOTSUM=1 SECS=${SECS:-58} T=1; mkdir -p $OUT
+one() { n=${1%%=*}; s=${1#*=}; k=$2; D=$OUT/$n.$k; rm -rf $D; mkdir -p $D; case $k in old) export BIN=$OLDP;; cdz) export DISC=$Z;; esac; [ $k = cdz ] || unset LATE
+  SND=$D/snd pc/cmp.sh "$s" $n.$k $SECS > $D.txt 2>&1; (cd $D; md5sum *.ppm 2>/dev/null) > $D/pics; stat -c %s $D/snd > $D/sum; md5sum < $D/snd >> $D/sum; rm -f $D/snd; }
+export -f one; for a in "$@"; do for k in ${OLDP:+old} bin cdz; do printf '%s\0%s\0' "$a" $k; done; done | xargs -0 -n2 -P4 bash -c 'one "$0" "$1"'
+for a in "$@"; do n=${a%%=*}; c=$OUT/$n.cdz; echo -n "$n: $(wc -l < $c/pics) pictures, $(head -1 $c/sum) bytes of sound, $(grep -c SUM $c/stdout) sums, $(grep -c '\] end' $c/stdout) end;"
+  for k in ${OLDP:+old} bin; do b=$OUT/$n.$k; echo -n " $k:"; cmp -s $b/pics $c/pics && echo -n ' pictures' || echo -n ' PICTURES DIFFER'; cmp -s $b/sum $c/sum && echo -n ' sound' || echo -n ' SOUND DIFFERS'; [ $k = old ] || { cmp -s <(grep SUM $b/stdout) <(grep SUM $c/stdout) && echo -n ' memory' || echo -n ' MEMORY DIFFERS'; }; echo -n ' equal;'; done; grep -hoE 'CRASH.*|HANG.*|damaged.*|read error.*|end of stream.*' $c/stdout | head -3 | tr '\n' ' '; echo; done

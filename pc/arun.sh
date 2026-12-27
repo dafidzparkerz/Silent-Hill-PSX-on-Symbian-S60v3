@@ -1,6 +1,6 @@
 #!/bin/bash
 # arun.sh "script" name [from picture] [to picture]: the ARM code in the emulator, same scripts as cmp.sh; with from/to the time each function takes. LIM = seconds
-cd "$(dirname "$(readlink -f "$0")")/.."; O=build/run/$2; C=${CARD:-$O/card}; mkdir -p $O $C; rm -f $O/*.ppm; ln -sf "$(readlink -f '../Silent Hill (v1.1).bin')" $C/disc.bin
+cd "$(dirname "$(readlink -f "$0")")/.."; O=build/run/$2; C=${CARD:-$O/card}; mkdir -p $O $C; rm -f $O/*.ppm; ln -sf "$(readlink -f "${DISC:-../Silent Hill (v1.1).bin}")" $C/disc.bin
 python3 - "$1" > $O/script <<'P'
 import sys
 K={n:1<<i for i,n in enumerate('SELECT L3 R3 START UP RIGHT DOWN LEFT L2 R2 L1 R1 TRI CIR X SQR STATE'.split())};E=[];D=[]

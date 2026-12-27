@@ -9,11 +9,12 @@ There are two builds from the same source:
 | `SilentHill_S60v3.sisx` | Nokia E72 and other S60 3rd Edition phones | 320x240 |
 | `SilentHill_E6_640x480.sisx` | Nokia E6 (Symbian^3) | 320x240 picture, enlarged to the full 640x480 screen by the graphics chip; touch launcher |
 
-**No game data is included**, and no ready-made .sisx. You need your own disc image: US version 1.1 (SLUS-00707), 2352 byte sectors (`.bin` of a `.bin`/`.cue` pair).
+**No game data is included**, and no ready-made .sisx. You need your own disc image: US version 1.1 (SLUS-00707), 2352 byte sectors (`.bin` of a `.bin`/`.cue` pair), which can be packed to less than half its size.
 
 ## Features
 - Software renderer in whole-number and ARM assembler code: no graphics chip or float unit needed on the E72
 - Films, music, speech and sound effects
+- The whole disc in one packed `.cdz` file: 263 MB instead of 616 MB, nothing left out
 - The game's own saves, in a memory card file as PS1 emulators use it (`card1.mcr`)
 - Save states: 3 slots with a small picture, place and date, from almost anywhere in the game
 - Cheats: unlimited health, unlimited ammo, never out of breath, all weapons, all maps
@@ -21,14 +22,27 @@ There are two builds from the same source:
 - Launcher: 3D resolution, dithering, volume, FPS display, key settings, cheats
 
 ## State
-Version 1.0. An earlier build of it runs on a Nokia E72: 27 to 30 fps in the streets, 17 to 21 fps in the dark alley at the beginning. The alley has been made faster since then.
+Version 1.1. New: the game reads the disc from one packed `.cdz` file. On a PC and in an ARM11 emulator pictures and sound are the same as from the `.bin`; version 1.1 has not been tried on a phone yet.
 
-3D resolution, save states, cheats and the E6 build have been tested on a PC build and an ARM11 emulator, not yet on a phone. The endings have not been tested.
+Version 1.0 runs stably on a Nokia E72: 27 to 30 fps in the streets, 17 to 21 fps in the dark alley at the beginning (measured before the alley was made faster).
+
+The E6 build has only been tested in the emulator. The endings have not been tested.
+
+## Pack your disc
+`python3 tools/cdz/pack.py "Silent Hill (v1.1).bin" SilentHill.cdz`
+
+This needs Python 3 and gcc on Linux and takes less than a minute on a PC. The `.cdz` is lossless. To compare every sector with your `.bin`:
+
+`gcc -O2 -w -o cdz tools/cdz/cdz.c src/cdz.c && ./cdz test SilentHill.cdz "Silent Hill (v1.1).bin"`
+
+Packing is optional: the `.bin` works as well. A `.cdz` holds the whole game, so do not share it.
 
 ## Install
-1. Make the folder `Data\silenthill` on the memory card (`E:\Data\silenthill`) and copy the `.bin` of your own disc into it. Any file name will do
+1. Make the folder `Data\silenthill` on the memory card (`E:\Data\silenthill`) and copy the `.cdz` or the `.bin` of your own disc into it. Any file name will do; if both are there, the `.cdz` is used
 2. Install the .sisx that fits the phone
 3. Open "Silent Hill" and choose PLAY GAME. Start skips the opening film
+
+Coming from version 1.0: the game's own saves (`card1.mcr`) still work, but save states of 1.0 do not load. Save at a save point in the game before you update.
 
 If something goes wrong, `log.txt` and `crash.txt` in `Data\silenthill` tell where.
 
@@ -77,6 +91,8 @@ Tools: GnuPoc with GCCE and the S60 3.2 SDK (`~/symbian/env.sh` sets the paths),
 | `tools/objc.py`, `tools/asmc.py` | turn the calculating parts of the console's libraries into C |
 | `tools/layout.py`, `tools/ovl.py` | the place of each variable: the game relies on neighbours |
 | `src/hle.c` | interrupts, clock, pads, events, disc drive, memory card, change of map |
+| `src/disc.h`, `src/cdz.c` | the disc: `.bin` or the packed `.cdz`, read in the background |
+| `tools/cdz/` | packs the disc and checks the result |
 | `src/gpu.c` | graphics: display lists, triangles, fog, low-resolution 3D |
 | `src/gte.c` | geometry unit |
 | `src/spu.c` | sound: voices, reverb, streamed music and speech |
@@ -85,6 +101,7 @@ Tools: GnuPoc with GCCE and the S60 3.2 SDK (`~/symbian/env.sh` sets the paths),
 | `src/state.c`, `src/popup.c` | save states and their window |
 | `symbian/src/main.cpp` | launcher, screen, sound output, keys, log |
 | `symbian/src/e6gl.h` | Nokia E6: the graphics chip enlarges the picture |
+| `pc/cdzcmp.sh` | plays scripts from the `.bin` and from the `.cdz` and compares pictures, sound and memory |
 | `pc/` | test program for Linux, random keys, save state checks, ARM11 emulator with a time estimate |
 
 A file `prof.on` in `Data\silenthill` switches a profiler on: it writes `prof.bin`, and `tools/prof.py prof.bin <map file>` shows where the time went.

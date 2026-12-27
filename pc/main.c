@@ -18,7 +18,8 @@ static int rend; static void adv(unsigned u) { t_us += u; if (t_us - 1000000 > (
 unsigned long long plat_us(void) { adv(3); return t_us; }
 void plat_sleep_us(unsigned u) { adv(u); }
 static int blank(void) { return (int)((t_us - 1000000) / 16718); }
-static void ppm(const char *n) { char p[300]; FILE *f; int i; snprintf(p, 300, "%s/%s.ppm", out, n); f = fopen(p, "wb"); fprintf(f, "P6 320 240 255\n"); for (i = 0; i < 320 * 240; i++) { int c = last[i]; fputc((c & 31) * 255 / 31, f); fputc((c >> 5 & 31) * 255 / 31, f); fputc((c >> 10 & 31) * 255 / 31, f); } fclose(f); }
+unsigned state_sums(unsigned *);
+static void ppm(const char *n) { if (getenv("SHOTSUM")) { unsigned o[10]; int j; printf("SUM %s:", n); state_sums(o); for (j = 0; j < 10; j++) printf(" %08x", o[j]); printf("\n"); if (getenv("RAM")) { extern char st_b0[], st_r1[]; char q[300]; FILE *g; snprintf(q, 300, "%s/%s.bss", out, n); g = fopen(q, "wb"); fwrite(st_b0, 1, st_r1 - st_b0, g); fclose(g); } } char p[300]; FILE *f; int i; snprintf(p, 300, "%s/%s.ppm", out, n); f = fopen(p, "wb"); fprintf(f, "P6 320 240 255\n"); for (i = 0; i < 320 * 240; i++) { int c = last[i]; fputc((c & 31) * 255 / 31, f); fputc((c >> 5 & 31) * 255 / 31, f); fputc((c >> 10 & 31) * 255 / 31, f); } fclose(f); }
 void plat_present(const unsigned short *px, int w, int h, int st) { int y, t = (240 - h) / 2; memset(last, 0, sizeof last); for (y = 0; y < h; y++) memcpy(last + (y + t) * 320, px + y * st, w * 2); npres++; { static int late = -1; if (late < 0) late = getenv("LATE") ? atoi(getenv("LATE")) : 0; if (late && blank() > 2100) adv(late); } }
 unsigned plat_buttons(void) { int i, v = blank(); unsigned b = 0; for (i = 0; i < nev; i++) if (ev[i].kind == 0 && v >= ev[i].at && v < ev[i].at + ev[i].len) b |= ev[i].b; return b; }
 const volatile unsigned char *plat_key_counts(void) { return 0; }
@@ -35,7 +36,7 @@ int plat_quit(void) { int i, v = blank(); char n[32]; static int fast = -1; { st
 void snd_lock(void) {} void snd_unlock(void) {}
 int p_open(const char *p, int m) { return open(p, m == 0 ? O_RDONLY : m == 1 ? O_RDWR | O_CREAT | O_TRUNC : O_RDWR, 0644); }
 int p_read(int h, int pos, void *b, int n) { return pread(h, b, n, pos); } int p_write(int h, int pos, const void *b, int n) { return pwrite(h, b, n, pos); }
-static int s_rr; void p_read_start(int h, int pos, void *b, int n) { s_rr = p_read(h, pos, b, n); } int p_read_wait(void) { return s_rr; } int p_read_ready(void) { return 1; }
+static int s_rr; void p_read_start(int h, int pos, void *b, int n) { s_rr = p_read(h, pos, b, n); } int p_read_wait(void) { return s_rr; } int p_read_ready(void) { static int late = -1, n; if (late < 0) late = getenv("LATE") ? atoi(getenv("LATE")) : 0; if (++n < late) return 0; n = 0; return 1; }
 int p_size(int h) { struct stat s; fstat(h, &s); return s.st_size; } void p_close(int h) { close(h); } void p_exit(int c) { exit(c); }
 int hle_setjmp(void **); 
 #include <time.h>

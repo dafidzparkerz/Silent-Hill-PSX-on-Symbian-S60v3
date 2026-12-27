@@ -10,10 +10,10 @@ rm -f $E/release/gcce/urel/silenthill.exe; (cd symbian/group; bldmake bldfiles; 
 grep -iE "error|undefined ref|multiple def" build/symbian.log | head -40 || true; [ -f $E/release/gcce/urel/silenthill.exe ] || { tail -30 build/symbian.log; exit 1; }
 cp $E/release/gcce/urel/silenthill.exe.map dist/$MAP.map
 python3 - dist/$MAP.map <<'Q'
-# the profiler and crash.txt look at gt_run - 0x30000 .. + 0x300000: all of the code must lie there
+# the profiler and crash.txt look at gt_run - 0x34000 .. + 0x2fc000: all of the code must lie there
 import re,sys
 t=open(sys.argv[1]).read();a=int(re.search(r'0x(\w+) +gt_run\n',t)[1],16);b=int(re.search(r'0x(\w+) +PROVIDE \(_etext',t)[1],16)
-if a-0x30000>0x8000 or b>a//0x1000*0x1000+0x300000:raise SystemExit('gt_run lies at %x, the code ends at %x: change the range in main.cpp'%(a,b))
+if a-0x34000>0x8000 or b>a//0x1000*0x1000+0x2fc000:raise SystemExit('gt_run lies at %x, the code ends at %x: change the range in main.cpp'%(a,b))
 Q
 cat > symbian/sis/silenthill.pkg <<P
 &EN

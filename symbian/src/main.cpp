@@ -25,10 +25,10 @@ extern "C" { extern volatile int g_popup, g_touch, g_stateKey; extern int g_optC
 #define rt_fmt hle_sprintf
 typedef unsigned u32; typedef unsigned short u16;
 #ifdef E6                                                    /* E6: the build for the Nokia E6 (Symbian^3, 640 x 480, touch, no soft keys) */
-#define VERSION "1.0 E6"
+#define VERSION "1.1 E6"
 #include "e6gl.h"
 #else
-#define VERSION "1.0"
+#define VERSION "1.1"
 #endif
 
 const TUid KUidSh = { 0xE0A7B00F };
@@ -94,6 +94,7 @@ extern "C" int p_open(const char *path, int mode)
 }
 extern "C" int p_read(int h, int pos, void *d, int n) { TPtr8 p((TUint8 *)d, n); return gFile[h].Read(pos, p, n) ? -1 : p.Length(); }
 /* one read in the background: the file server works while the game goes on */
+extern "C" unsigned s_dskUs, s_dskMax, s_dskN;                          /* disc.h: unpacking of the .cdz */
 static TRequestStatus gRaStat; static TPtr8 gRaPtr(0, 0); static TBool gRaOn; static volatile u32 gReadUs, gSndUs;
 extern "C" int p_read_wait(void) { if (!gRaOn) return -1; u32 t = User::FastCounter(); gRaOn = EFalse; User::WaitForRequest(gRaStat); gReadUs += User::FastCounter() - t; return gRaStat.Int() ? -1 : gRaPtr.Length(); }
 extern "C" int p_read_ready(void) { return !gRaOn || gRaStat != KRequestPending; }
@@ -127,7 +128,7 @@ extern "C" void snd_unlock(void) { gLock.Signal(); }
 /* ---- where the time goes on the phone: a thread looks 300 times a second where the game's thread is, and the counts go to prof.bin (tools/prof.py reads it).
    gStage: 1 game, 2 waiting for the screen, 4 sleeping */
 enum { KProfN = 0x330000 >> 4 }; static TUint16 *gProf; static u32 gProfCnt[8]; static RThread gProfT; static volatile TInt gProfRun;
-static u32 ProfBase() { return ((u32)&gt_run & ~0xfff) - 0x30000; }
+static u32 ProfBase() { return ((u32)&gt_run & ~0xfff) - 0x34000; }
 struct SRegs { TUint32 r[18]; };
 static TInt Prof(TAny *)
 {
@@ -162,7 +163,8 @@ extern "C" void plat_present(const unsigned short *px, int w, int h, int st)
         if (gUs[4] && !told) { told = 1; rt_fmt(b, "screen: mode %d; way %d; %d %d us", gUs[0], gUs[4], gUs[1], gUs[3]); LogLine(b); }
 #endif
         if (lines++ % 8 == 0 || worst > 250000) { TInt m = 0; HAL::Get(HALData::EMemoryRAMFree, m); rt_fmt(b, "%s %s: %d fps, busy %d ms, worst %d ms, screen %d us (%d %d %d), worst %d, free %d K, volume %d", hle_program(0), hle_program(1), gFps, gMs, worst / 1000, wait / 64, gPart[0] / 64, gPart[1] / 64, gPart[2] / 64, slow, m >> 10, gVol); LogLine(b);
-            { TInt q = Freq() / 1000; RThread me; rt_fmt(b, "  speed %d us, sound %d ms, card %d ms, cpu ms: game %d sound %d screen %d", Speed(), gSndUs / q, gReadUs / q, CpuMs(me), CpuMs(gSnd), CpuMs(gUiT)); LogLine(b); } }
+            { TInt q = Freq() / 1000; RThread me; rt_fmt(b, "  speed %d us, sound %d ms, card %d ms, cpu ms: game %d sound %d screen %d", Speed(), gSndUs / q, gReadUs / q, CpuMs(me), CpuMs(gSnd), CpuMs(gUiT)); LogLine(b); }
+            if (s_dskN) { rt_fmt(b, "  disc: %d blocks unpacked, %d ms, longest %d us", s_dskN, s_dskUs / 1000, s_dskMax); LogLine(b); s_dskN = s_dskUs = s_dskMax = 0; } }
         gReadUs = gSndUs = 0;
         pics = 0; t0 = (u32)plat_us(); wait = gIdle = worst = slow = 0; gPart[0] = gPart[1] = gPart[2] = 0;
     }
@@ -173,11 +175,13 @@ extern "C" void plat_present(const unsigned short *px, int w, int h, int st)
 static TUint8 *gTop, *gLow;
 static void Info(const char *s, HALData::TAttribute a) { TInt v = -1; char b[60]; HAL::Get(a, v); rt_fmt(b, "%s %d", s, (int)v); LogLine(b); }
 static TBool gGt; static char gDisc[KMaxFileName + 8];
-/* any name will do: the first file above 500 MB in Data\silenthill */
+/* any name will do: the largest .cdz (the packed disc), else the first file above 500 MB in Data\silenthill (the .bin) */
 static void FindL(const TDesC &n)
 {
-    CDir *d = 0; User::LeaveIfError(gFs.GetDir(n, KEntryAttNormal, ESortByName, d));
-    for (TInt i = 0; i < d->Count() && !gGt; i++) { const TEntry &e = (*d)[i]; if ((TUint)e.iSize < 500000000u) continue; TInt k = 0, j; for (j = 0; gDir[j]; j++) gDisc[k++] = gDir[j]; gDisc[k++] = '/'; for (j = 0; j < e.iName.Length(); j++) gDisc[k++] = (char)e.iName[j]; gDisc[k] = 0; gGt = ETrue; }
+    CDir *d = 0; User::LeaveIfError(gFs.GetDir(n, KEntryAttNormal, ESortByName, d)); TInt best = -1, size = 0, i;
+    for (i = 0; i < d->Count(); i++) { const TEntry &e = (*d)[i]; if (e.iName.Length() > 4 && !e.iName.Right(4).CompareF(_L(".cdz")) && e.iSize > size) { best = i; size = e.iSize; } }
+    for (i = 0; best < 0 && i < d->Count(); i++) if ((TUint)(*d)[i].iSize >= 500000000u) best = i;
+    if (best >= 0) { const TEntry &e = (*d)[best]; TInt k = 0, j; for (j = 0; gDir[j]; j++) gDisc[k++] = gDir[j]; gDisc[k++] = '/'; for (j = 0; j < e.iName.Length(); j++) gDisc[k++] = (char)e.iName[j]; gDisc[k] = 0; gGt = ETrue; }
     delete d;
 }
 static TBool FindData()
@@ -186,7 +190,7 @@ static TBool FindData()
 }
 static void Run()
 {
-    char b[260]; TBuf<60> n; if (gFs.Connect()) return; if (!FindData()) { Fail("The disc image was not found. Make the folder Data\\silenthill on the memory card and copy the .bin file of your own disc into it."); return; }
+    char b[260]; TBuf<60> n; if (gFs.Connect()) return; if (!FindData()) { Fail("The disc image was not found. Make the folder Data\\silenthill on the memory card and copy SilentHill.cdz (or the .bin file of your own disc) into it."); return; }
     rt_fmt(b, "%s/log.txt", gDir); Name(b, n); gLogOn = gLog.Replace(gFs, n, EFileWrite | EFileShareAny) == KErrNone; unsigned lo, hi, first, end; hle_stack(&lo, &hi, &first, &end); gLow = (TUint8 *)lo; gTop = (TUint8 *)hi;
     LogLine("Silent Hill S60v3 " VERSION); Info("machine", HALData::EMachineUid); Info("cpu kHz", HALData::ECPUSpeed); Info("free memory", HALData::EMemoryRAMFree);
     rt_fmt(b, "sound %d, clock %d Hz, stack %x..%x, variables %x..%x, gt_run at %x", gCfg.iSound, Freq(), lo, hi, first, end, (u32)&gt_run); LogLine(b); LogPart("disc "); LogLine(gDisc); s_ditherOn = !gCfg.iPlain; LogLine(s_ditherOn ? "dithering on" : "dithering off"); g_optW = KSize[gCfg.iSize].iW; g_optH = KSize[gCfg.iSize].iH; g_optCheat = 0; for (TInt k = 0; k < KCheats; k++) if (gCfg.iCheat[k]) g_optCheat |= 1 << k; rt_fmt(b, "3D size %d x %d, cheats %x", g_optW, g_optH, g_optCheat); LogLine(b);
@@ -194,7 +198,7 @@ static void Run()
     if (first >> 24 != (end - 1) >> 24) { Fail("The program was loaded at an address where the game cannot run. Please send log.txt."); return; }
     { RFile f; rt_fmt(b, "%s/prof.on", gDir); Name(b, n); if (f.Open(gFs, n, EFileRead | EFileShareAny) == KErrNone) { f.Close(); gProf = (TUint16 *)User::AllocZ(KProfN * 4); LogLine("profiler on"); } }     /* only when a file prof.on lies in Data\silenthill */
     gProfRun = 1; if (!gProf || gProfT.Create(_L("shprof"), Prof, 0x2000, NULL, NULL)) gProfRun = 0; else { gProfT.SetPriority(EPriorityRealTime); gProfT.Resume(); }
-    Ticks(); gStage = 1; TInt e = gt_run(gDisc, gDir, 0); if (gProfRun == 1) { gProfRun = 2; for (TInt i = 0; i < 20 && gProfRun != 3; i++) User::After(5000); gProfT.Close(); } ProfSave(); rt_fmt(b, e == 3 ? "This file is not a disc image with 2352 byte sectors. Use the .bin of a .bin/.cue pair." : e == 4 ? "This disc is another version. The game needs the American disc, SLUS-00707, version 1.1." : "The game ended (%d).", e); if (e) Fail(b); else LogLine(b); LogOut();
+    Ticks(); gStage = 1; TInt e = gt_run(gDisc, gDir, 0); if (gProfRun == 1) { gProfRun = 2; for (TInt i = 0; i < 20 && gProfRun != 3; i++) User::After(5000); gProfT.Close(); } ProfSave(); rt_fmt(b, e == 3 ? "This file is not a disc image with 2352 byte sectors. Use the .bin of a .bin/.cue pair." : e == 4 ? "This disc is another version. The game needs the American disc, SLUS-00707, version 1.1." : e == 5 ? "SilentHill.cdz is damaged or was not copied completely. Please copy it to the memory card again." : "The game ended (%d).", e); if (e) Fail(b); else LogLine(b); LogOut();
 }
 static TInt Game(TAny *) { CTrapCleanup *c = CTrapCleanup::New(); Run(); if (gLogOn) gLog.Close(); gFs.Close(); delete c; gDone = 1; Wake(); return 0; }
 
@@ -267,7 +271,7 @@ private:
         Mem::FillZ(&r, sizeof r); gGame.Context(p); { TBuf8<40> c; c.Copy(gGame.ExitCategory()); c.ZeroTerminate(); rt_fmt(b, "SH " VERSION " %s: picture %d, %s %s, game stage %d, screen stage %d, waiting %d; exit type %d, %s %d; sound error %d, mono %d\r\n", why, gBeat, hle_program(0), hle_program(1), gStage, gUiStage, gWait ? 1 : 0, (int)gGame.ExitType(), (const char *)c.Ptr(), (int)gGame.ExitReason(), iSound.iErr, iSound.iMono); Put(f, b); }
         rt_fmt(b, "gt_run at %x\r\n", (u32)&gt_run); Put(f, b); for (i = 0; i < 17; i++) { rt_fmt(b, " %s%d %x", i == 13 ? "sp r" : i == 14 ? "lr r" : i == 15 ? "pc r" : "r", i, (u32)r.iR[i]); Put(f, b); }
         Put(f, "\r\nseen (pc lr sp), oldest first:"); for (i = 0; i < 8; i++) { u32 *e = iSeen[(iSeenN + i) & 7]; rt_fmt(b, "\r\n %x %x %x", e[0], e[1], e[2]); Put(f, b); }
-        u32 code = (u32)&gt_run; Put(f, "\r\nstack at the last look, addresses of code:\r\n"); for (i = k = 0; i < iStkN && k < 80; i++) if (iStk[i] - (code - 0x30000) < 0x330000) { rt_fmt(b, " [%d] %x", i, iStk[i]); Put(f, b); k++; }
+        u32 code = (u32)&gt_run; Put(f, "\r\nstack at the last look, addresses of code:\r\n"); for (i = k = 0; i < iStkN && k < 80; i++) if (iStk[i] - (code - 0x34000) < 0x330000) { rt_fmt(b, " [%d] %x", i, iStk[i]); Put(f, b); k++; }
         Put(f, "\r\nlog not yet written:\r\n"); if (gLogBuf.Length()) f.Write(gLogBuf); f.Flush(); f.Close();
     }
     enum { KWords = 512 }; RTimer iT; CSound iSound; TInt iLast, iStill, iPaused, iSeenN, iStkN; u32 iSeen[8][3], iStk[KWords];

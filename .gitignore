@@ -5,6 +5,7 @@ symbian/data/icon*.bmp
 symbian/data/ui*.bin
 symbian/sis/
 *.bin
+*.cdz
 *.cue
 *.TIM
 *.mcr

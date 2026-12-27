@@ -155,25 +155,25 @@ u16 *Krom2RawAdd2(int code) { static u16 blank[16]; return blank; }
 typedef struct { u8 minute, second, sector, track; } Loc; 
 #define BCD(v) ((v) / 10 << 4 | (v) % 10)
 #define UNB(v) (((v) >> 4) * 10 + ((v) & 15))
-static NOSAVED int s_disc = -1; static NOSAVE int s_discSec;
+#include "disc.h"
 /* Music and films are read 16 sectors at a time, and the next 16 already while the game goes on: waiting for the card takes 5-10 ms, nine times a second. s_ra[0] the ones in use, s_ra[1] the next */
 #define RAN 16
 static NOSAVE u8 s_raB[2][RAN][2352]; static NOSAVED struct { int at, n; } s_ra = { -1, 0 }; static NOSAVE int s_raCur; static NOSAVED int s_raNext = -1;            /* s_raNext: first sector on its way */
 int s_dropped; static void ovl_loaded(int lba, u8 *to);
-int disc_read(int lba, u8 *raw) { if (lba < 0 || lba >= s_discSec) return 0;
+static struct { int mode, ff, fc, set, lba, reading, video; u64 t0; int n, xa; u32 began; } cd; static NOSAVE u8 s_sec[2352];
+int disc_read(int lba, u8 *raw) { if (lba < 0 || lba >= s_discSec) return 0; if (s_isCdz) return d_stream(lba, raw, cd.mode & 8 ? cd.ff : -1, cd.fc);
 	if (s_ra.at < 0 || lba < s_ra.at || lba >= s_ra.at + s_ra.n) { int seq = s_ra.at >= 0 && lba == s_ra.at + s_ra.n, n; 
 		if (s_raNext >= 0) { n = p_read_wait() / 2352; if (s_raNext == lba && n > 0) { s_raCur ^= 1; s_ra.n = n; } else s_raNext = -1; }
 		if (s_raNext < 0) { n = p_read(s_disc, lba * 2352, s_raB[s_raCur], (seq ? RAN : 4) * 2352) / 2352; s_ra.n = n; if (n <= 0) { s_ra.at = -1; return 0; } }
 		s_ra.at = lba; s_raNext = -1; if (seq && lba + s_ra.n < s_discSec) { s_raNext = lba + s_ra.n; p_read_start(s_disc, s_raNext * 2352, s_raB[s_raCur ^ 1], RAN * 2352); } }
 	memcpy(raw, s_raB[s_raCur][lba - s_ra.at], 2352); return 1; }
-static struct { int mode, ff, fc, set, lba, reading, video; u64 t0; int n; u8 sec[2352]; int xa; u32 began; } cd;
 /* a file: 16 sectors at a time in the background */
 static struct { int lba, left, start; u8 *to, *base; } s_rd; static NOSAVE u8 s_rdB[RAN][2352]; static int s_dead;
-static void raStop(void) { if (s_raNext >= 0) { p_read_wait(); s_raNext = -1; } s_ra.at = -1; }
-static void rdGo(void) { int n = s_rd.left < RAN ? s_rd.left : RAN; p_read_start(s_disc, s_rd.lba * 2352, s_rdB, n * 2352); }
-static void rdStop(void) { if (s_rd.left) { p_read_wait(); s_rd.left = 0; } }
-static int rd_poll(void) { int i, n = s_rd.left < RAN ? s_rd.left : RAN; if (!s_rd.left || !p_read_ready()) return 0;
-	if (p_read_wait() < n * 2352) { hle_log("disc: read error at %d\n", s_rd.lba); s_rd.left = 0; s_dead = 1; return 1; }
+static void raStop(void) { if (s_isCdz) dp_end(); if (s_raNext >= 0) { p_read_wait(); s_raNext = -1; } s_ra.at = -1; }
+static void rdGo(void) { int n = s_rd.left < RAN ? s_rd.left : RAN; d_start(s_rd.lba, s_rdB, n); }
+static void rdStop(void) { if (s_rd.left) { if (s_isCdz) dp_end(); else p_read_wait(); s_rd.left = 0; } }
+static int rd_poll(void) { int i, n = s_rd.left < RAN ? s_rd.left : RAN; if (!s_rd.left || !d_ready()) return 0;
+	if (d_wait() < n * 2352) { hle_log("disc: read error at %d\n", s_rd.lba); s_rd.left = 0; s_dead = 1; return 1; }
 	for (i = 0; i < n; i++) memcpy(s_rd.to + i * 2048, s_rdB[i] + 24, 2048); s_rd.to += n * 2048; s_rd.lba += n; s_rd.left -= n; if (s_rd.left) rdGo(); else ovl_loaded(s_rd.start, s_rd.base); return 1; }
 Loc *CdIntToPos(int i, Loc *p) { i += 150; p->sector = BCD(i % 75); i /= 75; p->second = BCD(i % 60); p->minute = BCD(i / 60); return p; }
 int CdPosToInt(Loc *p) { return (UNB(p->minute) * 60 + UNB(p->second)) * 75 + UNB(p->sector) - 150; }
@@ -213,12 +213,12 @@ int StGetNext(u32 **a, u32 **h) { int i, b; for (;;) { b = -1; hle_poll(); for (
 int StFreeRing(u32 *a) { int i; for (i = 0; i < FRS; i++) if (a == s_fr[i].data) s_fr[i].state = 0; return 0; }
 /* one sector of a running stream at the drive's speed (music up to half a second early: the sound buffer takes it) */
 static u64 cd_due(void) { int per = cd.mode & 0x80 ? 6667 : 13333; u64 t = cd.t0 + (u64)cd.n * per; return cd.video ? t : t > 400000 ? t - 400000 : 0; }
-static unsigned cd_wait(u64 n) { u64 d; if (s_rd.left) return p_read_ready() ? 0 : 1000; if (!cd.reading) return ~0u; d = cd_due(); return d <= n ? 0 : (unsigned)(d - n); }
+static unsigned cd_wait(u64 n) { u64 d; if (s_rd.left) return d_ready() ? 0 : 1000; if (!cd.reading) return ~0u; d = cd_due(); return d <= n ? 0 : (unsigned)(d - n); }
 static int cd_poll(void) { if (rd_poll()) return 1; if (!cd.reading || cd.began == s_polls) return 0; { u64 n = now(), d = cd_due(); if (n < d) return 0; }
-	if (!disc_read(cd.lba, cd.sec)) { cd_stopread(); hle_log("disc: end of stream at %d\n", cd.lba); return 1; }
+	if (!disc_read(cd.lba, s_sec)) { cd_stopread(); hle_log("disc: end of stream at %d\n", cd.lba); return 1; }
 	cd.lba++; cd.n++;
-	if ((cd.sec[18] & 0x44) == 0x44) { if (!(cd.mode & 8) || (cd.sec[16] == cd.ff && cd.sec[17] == cd.fc)) { if (!cd.xa) { cd.xa = 1; xa_start(cd.video || s_stOn); } xa_sector(cd.sec); } return 1; }
-	if (s_stOn) { cd.video = 1; st_sector(cd.sec + 24); } return 1; }
+	if ((s_sec[18] & 0x44) == 0x44) { if (!(cd.mode & 8) || (s_sec[16] == cd.ff && s_sec[17] == cd.fc)) { if (!cd.xa) { cd.xa = 1; xa_start(cd.video || s_stOn); } xa_sector(s_sec); } return 1; }
+	if (s_stOn) { cd.video = 1; st_sector(s_sec + 24); } return 1; }
 
 /* ---- programs from the disc: the screens and the 43 maps. Their code is in here; when the game has read the file, the variables get their first values again ---- */
 #include "ovl.h"
@@ -236,9 +236,9 @@ __asm__(".text\n.arm\n.align 2\n.global hle_setjmp\n.type hle_setjmp,%function\n
 #endif
 void hle_quit(void) { hle_longjmp(s_jmp, 2); }
 static int run(const char *disc, const char *carddir) { char *c = s_cardPath;
-	s_disc = p_open(disc, 0); if (s_disc < 0) { hle_log("disc image missing: %s\n", disc); return 1; } s_discSec = p_size(s_disc) / 2352; if (s_discSec < 1000) { hle_log("disc image too small\n"); return 2; }
-	if (!disc_read(16, cd.sec) || memcmp(cd.sec + 25, "CD001", 5)) { hle_log("not a disc image with 2352 byte sectors\n"); return 3; }
-	if (!disc_read(24, cd.sec) || memcmp(cd.sec + 24, "PS-X EXE", 8)) { hle_log("not the USA version 1.1 (SLUS-00707)\n"); return 4; }
+	int e = d_open(disc); if (e) { hle_log(e == 1 ? "disc image missing: %s\n" : "disc: %s is damaged or not complete\n", disc); return e; } if (s_discSec < 1000) { hle_log("disc image too small\n"); return 2; }
+	if (!disc_read(16, s_sec) || memcmp(s_sec + 25, "CD001", 5)) { hle_log("not a disc image with 2352 byte sectors\n"); return 3; }
+	if (!disc_read(24, s_sec) || memcmp(s_sec + 24, "PS-X EXE", 8)) { hle_log("not the USA version 1.1 (SLUS-00707)\n"); return 4; }
 	{ int i; for (i = 0; i < 255 && carddir[i]; i++) g_dir[i] = carddir[i]; } while (*carddir) *c++ = *carddir++; hle_strcpy(c, "/card1.mcr"); cardLoad(); gte_start(); gpu_init(); spu_init(); g_mapHdr = s_noMap;
 	if (hle_setjmp(s_jmp)) { hle_log("end\n"); xa_stop(); rdStop(); raStop(); p_close(s_disc); return 0; }
 	game_main(); hle_log("main returned\n"); hle_quit(); return 0; }
