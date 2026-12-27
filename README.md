@@ -22,9 +22,9 @@ There are two builds from the same source:
 - Launcher: 3D resolution, dithering, volume, FPS display, key settings, cheats
 
 ## State
-Version 1.1. New: the game reads the disc from one packed `.cdz` file. On a PC and in an ARM11 emulator pictures and sound are the same as from the `.bin`; version 1.1 has not been tried on a phone yet.
+Version 1.0. New in this build: the game reads the disc from one packed `.cdz` file. On a PC and in an ARM11 emulator pictures and sound are the same as from the `.bin`; this build has not been tried on a phone yet.
 
-Version 1.0 runs stably on a Nokia E72: 27 to 30 fps in the streets, 17 to 21 fps in the dark alley at the beginning (measured before the alley was made faster).
+The build before it, which read the `.bin`, runs stably on a Nokia E72: 27 to 30 fps in the streets, 17 to 21 fps in the dark alley at the beginning (measured before the alley was made faster).
 
 The E6 build has only been tested in the emulator. The endings have not been tested.
 
@@ -42,7 +42,7 @@ Packing is optional: the `.bin` works as well. A `.cdz` holds the whole game, so
 2. Install the .sisx that fits the phone
 3. Open "Silent Hill" and choose PLAY GAME. Start skips the opening film
 
-Coming from version 1.0: the game's own saves (`card1.mcr`) still work, but save states of 1.0 do not load. Save at a save point in the game before you update.
+Coming from an earlier build: the game's own saves (`card1.mcr`) still work, but its save states do not load. Save at a save point in the game before you update.
 
 If something goes wrong, `log.txt` and `crash.txt` in `Data\silenthill` tell where.
 

@@ -25,10 +25,10 @@ extern "C" { extern volatile int g_popup, g_touch, g_stateKey; extern int g_optC
 #define rt_fmt hle_sprintf
 typedef unsigned u32; typedef unsigned short u16;
 #ifdef E6                                                    /* E6: the build for the Nokia E6 (Symbian^3, 640 x 480, touch, no soft keys) */
-#define VERSION "1.1 E6"
+#define VERSION "1.0 E6"
 #include "e6gl.h"
 #else
-#define VERSION "1.1"
+#define VERSION "1.0"
 #endif
 
 const TUid KUidSh = { 0xE0A7B00F };
